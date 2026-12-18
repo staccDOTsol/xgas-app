@@ -1,50 +1,49 @@
+<a href="https://fullstacc.fun"><img src="https://fullstacc.fun/hero.svg" alt="FullStacc Radio — Night Shift 24/7. Listen live." width="100%"></a>
+
+▶ **[Listen live — FullStacc Radio 24/7](https://fullstacc.fun)** · [Embed the player](https://fullstacc.fun/embed) · [Stream URL](https://fullstacc.fun/stream)
+
+---
+
 # xGas
 
-xGas is an Arbitrum Orbit rollup, chain id **466302**, that posts every batch to **Robinhood Chain (4663)**. The project calls this chain the xgas Orbit L4. There is no data-availability committee: a node can rebuild the chain from a Robinhood RPC alone.
+**Alpha, unaudited. Funds can be lost.** Use only what you can afford to lose. The same warning is on the site (`index.html`) and in [mcp/README.md](mcp/README.md).
 
-**$xMoney** is the native gas token. On Robinhood it is an ERC-20 whose supply is backed by **USDG** in a vault. Bridging in mints $xMoney and opens a retryable to the L4, where it arrives as native gas. Bridging out burns that gas through ArbSys and redeems USDG from the vault.
+xGas is an Arbitrum Orbit L4 rollup, chain **466302**, that settles to Robinhood Chain (**4663**). Batches are posted in full to the SequencerInbox (`dataAvailability` is `rollup` in [src/contracts/l4-deployment.json](src/contracts/l4-deployment.json)). There is no data-availability committee. **$xMoney** is the native gas token. It is minted by a USDG-backed vault on Robinhood. The ratio that matters is r/s: vault USDG reserve divided by circulating $xMoney (`get_vault_nav` on the MCP).
 
-On top of the rollup this repo runs:
+On the L4, a P2P OTC escrow holds $xMoney while the dollar leg moves between X handles on X Money. The connector never marks that fiat leg done. NGU tokens are permissionless bonding curves. XSwap escrows X Money on Robinhood against an asset on another EVM chain, filled by bonded solvers. The solver network fills X Money out to native ETH on Base; other routes wait for a bid. Ramps quote a whole route (vault, OTC, or exit) and walk it one step at a time. L4 fees of 0.02% are bridged to `XgasDevBuyback` on Robinhood, which redeems $xMoney for USDG, buys **XGAS.DEV**, and burns it.
 
-- a **P2P OTC escrow** (`XMoneyEscrow`) that holds native $xMoney. The dollar leg is an X Money payment between X handles. The contract does not see that payment; a person releases the escrow after it.
-- **NGU** bonding-curve tokens (`NguLauncher` / `NguToken`). A token's floor is its reserve divided by its supply.
-- **XSwap**, which escrows X Money on Robinhood against an asset on another EVM chain. Bonded solvers fill the order. The route the solver network fills today is X Money out to native ETH on Base.
-- **ramps**, which are MCP routes that chain the vault bridge and the desk. They are not a separate contract.
-- an **XGAS.DEV buyback-and-burn**. L4 fee paths send 0.02% to a sink that withdraws to `XgasDevBuyback` on Robinhood. That contract redeems $xMoney for USDG, swaps USDG → ETH → XGAS.DEV, and burns the XGAS.DEV. `execute` is keeper-only.
+The rollup, inbox, outbox, bridge, sequencer inbox, and upgrade executor are Arbitrum Orbit core, created with the RollupCreator. The escrow, NGU launcher, router, FOMO game, and XMoney vault token are separate contracts in this repository. They are not part of that audited Orbit core. The same is true of the other app contracts here (XSwap, the buyback, the paymaster, the JIT-toll PoolManager, and the staccpad fleet).
 
-The site is [https://xgas.dev](https://xgas.dev). Public L4 RPC: `https://xgas.dev/rpc`. Sequencer: `https://xgas-l4.fly.dev`. Parent RPC named in the deployment file: `https://rpc.mainnet.chain.robinhood.com`.
+Chain **466301** is retired (AnyTrust). Its record, including how to finish a withdrawal that already started there, is `legacy466301` in the deployment file. [src/contracts/l3-deployment.json](src/contracts/l3-deployment.json) is the older manifest for that chain.
 
-Chain 466301 (AnyTrust) is retired. Its addresses are under `legacy466301` in the deployment file so old withdrawals can still be claimed. Do not deposit to it.
+Operational history, superseded notes, and landmines live in [.claude/wiki.md](.claude/wiki.md). Tool behavior, environment variables, the XSwap owner gate, and the agent wallet live in [mcp/README.md](mcp/README.md). This file does not repeat them.
 
-Operator notes in [`.claude/wiki.md`](.claude/wiki.md) record that Robinhood Chain itself settles to Ethereum, so a strict layer count would call 466302 an L3. The deployment file, the contracts, and the public node docs in this repo use the L4 name. Some wiki entries are marked superseded; prefer the deployment file and the source when they disagree.
+## Layout
 
-This software is alpha. The contracts below are unaudited. Funds can be lost. Use amounts you can afford to lose.
+| Path | What it is |
+|---|---|
+| [src/](src/) | Vite + React UI. Tabs are real paths: `/otc`, `/connector`, `/ngu`, `/nft`, `/drops`, `/markets`, `/pawn`, `/robinhood` ([src/App.tsx](src/App.tsx)). |
+| [server.js](server.js) | Express app: API, hosted MCP, X sign-in, paymaster, keepers, link-preview cards. Serves `dist/`. |
+| [server/](server/) | Paymaster ([server/paymaster/spec.md](server/paymaster/spec.md)), Fireball fee keeper, approval page, OG cards. |
+| [mcp/](mcp/) | `xgas-mcp` package (Node `>=20`). stdio entry [mcp/src/index.mjs](mcp/src/index.mjs). |
+| [contracts/](contracts/) | Solidity (`solc` 0.8.26). Scripts in [contracts/script/](contracts/script/), tests in [contracts/test/](contracts/test/). |
+| [contracts/l4-artifacts/](contracts/l4-artifacts/), [contracts/l3-artifacts/](contracts/l3-artifacts/) | Committed `{abi, bytecode}` used where the runtime has no compiler. |
+| [public/](public/) | Node and validator docs, chain info, and contract source served with the site. |
+| [fly-rpc/](fly-rpc/) | Private Robinhood RPC failover proxy (Fly app `xgas-rpc`). |
+| [fly-bundler/](fly-bundler/) | ERC-4337 bundler (Pimlico Alto) for chain 466302. |
+| [scripts/](scripts/) | Operator utilities. Several assume `/Users/stacc/nft-range` and a local signer file. |
+| [research/](research/) | Notes and drafts. Not a runbook. |
+| [assets/fonts/](assets/fonts/) | Fonts for the OG cards. |
 
-## Custom contracts, not Orbit core
-
-The rollup, inbox, outbox, bridge, sequencer inbox, and challenge contracts are Arbitrum Orbit. Their addresses are the `l3.rollup`, `l3.inbox`, `l3.outbox`, `l3.bridge`, and `l3.sequencerInbox` fields below. They are not the code in `contracts/src`.
-
-The desk, the curves, the router, FOMO, and the vault token are this repo's own contracts. They are separate from Arbitrum's audited Orbit core:
-
-| Contract | Source | Role |
-|---|---|---|
-| `XMoney` | `contracts/src/XMoney.sol` | USDG vault and parent-chain gas token |
-| `XMoneyEscrow` | `contracts/src/XMoneyEscrow.sol` | L4 P2P OTC escrow |
-| `NguLauncher`, `NguToken` | `contracts/src/NguLauncher.sol`, `contracts/src/NguToken.sol` | Bonding-curve factory and token |
-| `XGasRouter` | `contracts/src/XGasRouter.sol` | L4 native-value router |
-| `FomoAttritionL4` | `contracts/src/FomoAttritionL4.sol` | L4 FOMO game, settled in $xMoney |
-| `XgasDevBuyback` | `contracts/src/XgasDevBuyback.sol` | Robinhood buyback-and-burn |
-| `FanoutSink` | `contracts/src/FanoutSink.sol` | L4 fee sink that withdraws to Robinhood |
-
-Same warning for the rest of `contracts/src`: the Robinhood ETH desk (`RobinhoodEthOtc`), XSwap (`contracts/src/xswap/`), the paymaster (`contracts/src/aa/XgasDevPaymaster.sol`), and the v4 fork under `contracts/src/amm/`.
+The root `package.json` is still named `react-example`. The Fly app name in [fly.toml](fly.toml) is `xgas`. The production image is Node 20 ([Dockerfile](Dockerfile)). `fly-rpc` and `fly-bundler` use Node 22.
 
 ## Addresses
 
-Every address the app and the MCP use comes from [`src/contracts/l4-deployment.json`](src/contracts/l4-deployment.json). The current L4 desk generation is also in [`src/contracts/fireball-relaunch.json`](src/contracts/fireball-relaunch.json) (`active: true`). The same hex can exist on both chains; an address only means something together with its chain id.
+Taken from [src/contracts/l4-deployment.json](src/contracts/l4-deployment.json) unless noted. The fleet, superseded generations, and the retired chain are in that file. Do not copy addresses out of [.claude/wiki.md](.claude/wiki.md) when this file disagrees with it: several wiki sections are marked superseded.
 
-### Rollup on Robinhood Chain (4663)
+### Orbit core (Robinhood Chain 4663)
 
-| | |
+| | Address |
 |---|---|
 | Rollup | `0x5868266C0c0663f4bc39329B525884f137BAD93E` |
 | Inbox | `0xa7087693676F2Ca8e5e9563A6859952258688146` |
@@ -53,34 +52,32 @@ Every address the app and the MCP use comes from [`src/contracts/l4-deployment.j
 | Sequencer inbox | `0xCA038a032154d0091b019A9104b369F94FD5c75F` |
 | Upgrade executor | `0x43E881A831Ec5680aa6f63d2b48913050038b9F9` |
 | Chain owner | `0xC3D6cED85829b5FA236515C21B3161B7e2cEB14F` |
-| Fast-confirm Safe | `0x17fC7585A3c99ACC2A7CFC1842C119d7FBB12cBC` (2 of 3) |
-| Challenge window | `confirmPeriodBlocks` **50400** (Ethereum blocks; see the wiki) |
-| Assertion stake | `0.01` WETH (`baseStake` `10000000000000000`, token `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`) |
-| Validator whitelist | disabled (`validatorWhitelistDisabled: true`) |
+| Fast-confirm Safe (2 of 3) | `0x17fC7585A3c99ACC2A7CFC1842C119d7FBB12cBC` |
+| XMoney timelock (24h, `timelockMinDelaySeconds` 86400) | `0x70A0fBE369e7C390BddA7c55dFD8590F6C13B47B` |
 
-The chain owner key holds `EXECUTOR_ROLE` on the upgrade executor, so it can upgrade the Orbit core and force-confirm. The 24h timelock below owns the vault token, not the rollup.
+`confirmPeriodBlocks` is **50400**. `validatorWhitelistDisabled` is true. `baseStake` is `10000000000000000` (0.01 WETH; the stake token is WETH `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73`). Public L4 RPC: `https://xgas.dev/rpc`. Sequencer: `https://xgas-l4.fly.dev`. Parent RPC named in the deployment file: `https://rpc.mainnet.chain.robinhood.com`.
 
-### Vault, XGAS.DEV, and the Robinhood desks
+Running a node or a validator is [public/RUN-A-NODE.md](public/RUN-A-NODE.md) and [public/run-a-validator.md](public/run-a-validator.md). Chain info for Nitro is [public/chain-info-466302.json](public/chain-info-466302.json) and [public/validator-node-config-466302.json](public/validator-node-config-466302.json). This repo does not contain the sequencer Fly app.
 
-| | Address | Where it is set |
-|---|---|---|
-| $xMoney (vault token) | `0xa924C725B64cC346f275269EFA4Bd0538cfBa97E` | `l3.xMoney` |
-| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | `l3.usdg` |
-| Vault fanout (USDG rake) | `0x04C9229Fba6AFDC6ac9eD4312acb4BC74f1a436e` | `l3.fanout` and `XMoney.FANOUT` |
-| XMoney timelock | `0x70A0fBE369e7C390BddA7c55dFD8590F6C13B47B` | `l3.timelock`, min delay 86400s |
-| XGAS.DEV | `0x006D2D9e65f847e8B5f5053C9eb3a7824ec7dFa3` | `l3.xgasDev` |
-| XgasDevBuyback | `0x6067E608d1e0C4a67d406447FaA42a7C7452f7F8` | `l3.xgasDevBuyback` |
-| EarlyDepositor | `0x36e52831ba473e9374bad7cc22ed942a99b4d431` | `l3.earlyDepositor` |
-| Robinhood ETH OTC | `0x534df478ea378C1B4A596a10f8d3b5659486a8Cb` | `l3.robinhoodOtc` |
-| OTC arbitration | `0x16BCd95b5eB685DfaA04295462564d56979f35b4` | `l3.otcArbitration` |
+### Vault, gas token, buyback (Robinhood)
 
-`EarlyDepositor` was the deposit path while the vault inbox still pointed at chain 466301. The connector reads `vault.inbox()` live and uses `enterRollup` once that inbox is `0xa7087693676F2Ca8e5e9563A6859952258688146`. The wiki records that switch as executed on 2026-10-06.
+| | Address |
+|---|---|
+| $xMoney vault (native gas token) | `0xa924C725B64cC346f275269EFA4Bd0538cfBa97E` |
+| Legacy $xMoney | `0xa72Ab0874A57Ab0F950Bf61B096b01b183A3CB7c` |
+| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` |
+| Stacc Wizards Fanout (vault rake) | `0x04C9229Fba6AFDC6ac9eD4312acb4BC74f1a436e` |
+| EarlyDepositor | `0x36e52831ba473e9374bad7cc22ed942a99b4d431` |
+| XGAS.DEV | `0x006D2D9e65f847e8B5f5053C9eb3a7824ec7dFa3` |
+| XgasDevBuyback | `0x6067E608d1e0C4a67d406447FaA42a7C7452f7F8` |
 
-The Robinhood ETH desk (`/robinhood`) is a different market from the L4 escrow: ETH against X Money dollars, with its own fee and bond (below).
+[mcp/README.md](mcp/README.md) records that this deployed vault is older than [contracts/src/XMoney.sol](contracts/src/XMoney.sol): some functions in that source are absent from the bytecode. The fee constants below are the ones the source and the connector both use.
 
-### L4 desk (chain 466302)
+Deposits follow `vault.inbox()` at call time. The helper route and the direct `enterRollup` route are both in [mcp/README.md](mcp/README.md).
 
-`fireball.active` is true, so new orders, keys, and launches go to the Fireball generation. The original `l4.*` contracts stay live for positions already opened there.
+### L4 desk
+
+`fireball.active` is true, so new orders, keys, and launches use the Fireball generation. The original `l4.*` contracts stay for positions already opened there. Same addresses in [src/contracts/fireball-relaunch.json](src/contracts/fireball-relaunch.json).
 
 | | Fireball (current) | Original `l4.*` |
 |---|---|---|
@@ -90,159 +87,146 @@ The Robinhood ETH desk (`/robinhood`) is a different market from the L4 escrow: 
 | NGU launcher | `0x9e9BC96c318996b4DC147069E1Ed17d828245e53` | `0x6067e608d1e0c4a67d406447faa42a7c7452f7f8` |
 | Fanout sink | `0x4ca8826FBb7F69F55B858485313eAC56a1b4F458` | `0xfeb38ce50e1F49438acAa39b2Da513d2F1DE548f` |
 
-Fireball's parent fanout is `0x0a87Da84277232720e0908CC7470e3A7f925748f`. The forwarder in front of it is `0x44a0438e85C3947C369B1B8A7D9991741040A7FF`. The original buyback sink on the L4 is `l4.buybackSink` `0x70A0fBE369e7C390BddA7c55dFD8590F6C13B47B`.
+Fireball parent fanout: `0x0a87Da84277232720e0908CC7470e3A7f925748f`. Parent forwarder: `0x44a0438e85C3947C369B1B8A7D9991741040A7FF`. Original L4 buyback sink: `0x70A0fBE369e7C390BddA7c55dFD8590F6C13B47B` (that hex is also the Robinhood timelock; they are different chains).
 
-### XSwap (Robinhood Chain)
+Robinhood ETH OTC (dollars against ETH, separate from the L4 $xMoney desk): arbitration `0x16BCd95b5eB685DfaA04295462564d56979f35b4`, escrow `0x534df478ea378C1B4A596a10f8d3b5659486a8Cb`.
 
-New orders use the V2 escrows in `XSWAP_V2` inside [`mcp/src/config.mjs`](mcp/src/config.mjs), not the `xswap` block of the deployment file.
+ERC-4337 on the L4: EntryPoint `0x78546FE8666E4fD4b67C764cdEa7619C6037B870`, `XgasDevPaymaster` `0x3f484cdf443A0bDa9c0993e0d4BA1024B4c1CE64`.
 
-| | |
+### XSwap (Robinhood)
+
+V2 addresses are pinned in [mcp/src/config.mjs](mcp/src/config.mjs) (`XSWAP_V2`), not in the deployment file:
+
+| | Address |
 |---|---|
 | Collector | `0x5a5e18e5003d75f9705252b2c3436c1b61e6d33e` |
-| Intents (X Money out) | `0xdf6398ff5a694a03d85a614812490143c4e5d238` |
-| Asks (X Money in) | `0x2f507a18043002d8f5d6d3022efd6265be7a87fc` |
-| Expected owner | `0x26E8134eCC3af5cCE32f34B03E7BD2f318B25158` |
+| Intents escrow | `0xdf6398ff5a694a03d85a614812490143c4e5d238` |
+| Asks escrow | `0x2f507a18043002d8f5d6d3022efd6265be7a87fc` |
+| Deployed owner | `0x26E8134eCC3af5cCE32f34B03E7BD2f318B25158` |
+| Treasury | `0x1b88A6c6516FD2918905186F21Bb9F5CaA1a15c8` |
 
-The deployment file's `xswap.intents` / `xswap.asks` (`0x5D78651C728c15b715d5f6727bE40C1c3a02B53d`, `0xa999BC26e184b83CECb3cF5b9640C438C5aDc8a3`) are an earlier pair. The connector keeps them for refunds, cancels, and withdrawals of orders already there. The keyless v1 pair (`0xf8B4F14eF9A08e334CA9fc026C6e5E9a79B39a35`, `0x0a33001A28A82d50ECC5c166dd5DCb8f5efaCd13`, owner `0x1804c8AB1F12E6bbf3894d4083f33e07309d1f38`) cannot resolve a dispute. Details are in [`mcp/README.md`](mcp/README.md).
+The deployment file's `xswap` block (`0x5D78651C728c15b715d5f6727bE40C1c3a02B53d` / `0xa999BC26e184b83CECb3cF5b9640C438C5aDc8a3`) and the older v1 escrows are exit-only. New swaps go through the gate in [mcp/src/xswapV2.mjs](mcp/src/xswapV2.mjs). `xswap_terms` is the live reading. See [mcp/README.md](mcp/README.md).
 
-### Also in the deployment file
+### Fleet
 
-- **Fleet** (`fleet`): staccpad NFT NGU, peg markets, drops, CLMM, and pawn on the L4, plus the JIT-toll PoolManager at `fleet.infra.poolManager` `0xea2ce320b5cdbf14bc734feb60c78097e146f1b0`. Superseded generations are under `fleet.superseded`. The Solidity for those products is not in this repo; this repo has the addresses, the site tabs, and the MCP tools.
-- **Account abstraction** (`l4.entryPoint` `0x78546FE8666E4fD4b67C764cdEa7619C6037B870`, `l4.simpleAccountFactory` `0xf13ad263AB0F4Cd007a933B449C1d6Cf80B23195`, `l4.xgasDevPaymaster` `0x3f484cdf443A0bDa9c0993e0d4BA1024B4c1CE64`). Gas on the L4 can be sponsored and charged in XGAS.DEV on Robinhood. See [`server/paymaster/spec.md`](server/paymaster/spec.md).
-- **Chain info** served to Nitro: [`public/chain-info.json`](public/chain-info.json) and [`public/chain-info-466302.json`](public/chain-info-466302.json).
+`fleet.status` is `live` (staccpad NFT NGU, peg markets, drops, CLMM, pawn). PoolManager (the JIT-toll fork): `0xea2ce320b5cdbf14bc734feb60c78097e146f1b0`. The rest, including superseded generations, is the `fleet` object in the deployment file. Record of the deploy: [contracts/relaunch/fleet-466302-deployed.json](contracts/relaunch/fleet-466302-deployed.json).
 
 ## Fees
 
-Numbers below are the constants in the Solidity and in `mcp/src/config.mjs` / `mcp/src/xswapV2.mjs`. `get_fee_schedule` on the MCP reads the same schedule. 1 bp is 0.01%.
+Basis points are `n / 10000`. Sources are the contracts and the MCP constants that mirror them (`BURN_BPS`, `FANOUT_RAKE_BPS`, `BUYBACK_BPS` in [mcp/src/config.mjs](mcp/src/config.mjs)).
 
-| Path | Fee |
-|---|---|
-| Enter (USDG → $xMoney) | 0.01% USDG to the vault fanout (`FANOUT_RAKE_BPS = 1`) and 0.01% entry burn (`BURN_BPS = 1`). Half of that burn is minted to the bridge as a solvency buffer. |
-| $xMoney transfer on Robinhood | 0.01% burn. Transfers into the inbox or bridge are exempt; transfers out of the bridge burn as usual. |
-| Exit ($xMoney → USDG) | 0.01% USDG rake, plus the 0.01% transfer tax on the way out of the bridge. |
-| L4 escrow release, router send, FOMO key | 0.01% burn + 0.01% fanout + 0.02% XGAS.DEV buyback (`BUYBACK_BPS = 2`). Escrow and router deliver 99.96% to the recipient. |
-| FOMO key split | 55% dividends, 35% this round's jackpot, the 4 bp above, and the remaining 9.96% into the next round's jackpot (`5500` / `3500` / `10000` in `FomoAttritionL4`). |
-| NGU buy and sell | Same 0.01% + 0.01% + 0.02% on curves from the current launcher. Launch fee is zero. Donate pays none of it. |
-| Escrow trade timeout | 15 minutes (`TRADE_TIMEOUT`). |
-| Fanout sink flush | at least 0.01 $xMoney (`FanoutSink.MIN_FLUSH`). |
-| XSwap V2 | 10 bp site fee of the winning solver ask (`XSWAP_V2_SITE_BPS`), 50 bp protocol fee (`XSWAP_V2_PROTOCOL_BPS`), plus the 1 bp $xMoney transfer burn. Charged from the gross debit, at settlement for the site fee. |
-| Robinhood ETH OTC | 0.10% fee (`FEE_BPS = 10`), 5% bond (`BOND_BPS = 500`), minimum bond 0.002 ETH. Pay window 30 minutes, release window 12 hours. |
-| v4 JIT toll (L4 PoolManager) | LP add/remove and swaps pay the pool fee plus 10 bp. The n-th reference to a non-native token in one transaction pays `(fee + 10 bp) * n²`, capped at 100%. See [`contracts/src/amm/README.md`](contracts/src/amm/README.md). |
+| Path | Fee | Source |
+|---|---|---|
+| Vault enter and exit | 0.01% USDG to the Fanout (`FANOUT_RAKE_BPS = 1`). Entry also burns 0.01% of $xMoney (`BURN_BPS = 1`). | [contracts/src/XMoney.sol](contracts/src/XMoney.sol) |
+| $xMoney transfer | 0.01% burned. Transfers into the inbox and bridge are the exception the vault is built around. | [contracts/src/XMoney.sol](contracts/src/XMoney.sol) |
+| L4 escrow release, router, FOMO, NGU mint and burn | 0.01% burn + 0.01% FanoutSink + 0.02% buyback sink (0.04% combined). | [contracts/src/XMoneyEscrow.sol](contracts/src/XMoneyEscrow.sol), [contracts/src/XGasRouter.sol](contracts/src/XGasRouter.sol), [contracts/src/FomoAttritionL4.sol](contracts/src/FomoAttritionL4.sol), [contracts/src/NguToken.sol](contracts/src/NguToken.sol) |
+| NGU launch | No launch fee. The seed goes to the reserve. | [contracts/src/NguLauncher.sol](contracts/src/NguLauncher.sol) |
+| FOMO key buy | 55% dividends, 35% this round's jackpot, the 4 bp above, and the rest (9.96%) seeds the next round. | [contracts/src/FomoAttritionL4.sol](contracts/src/FomoAttritionL4.sol) (`5500` and `3500` per 10000) |
+| L4 OTC fiat timeout | 15 minutes, then the seller can reclaim. | `TRADE_TIMEOUT` in [contracts/src/XMoneyEscrow.sol](contracts/src/XMoneyEscrow.sol) |
+| Robinhood ETH OTC | 0.1% fee (`FEE_BPS = 10`), 5% bond (`BOND_BPS = 500`). | [contracts/src/RobinhoodEthOtc.sol](contracts/src/RobinhoodEthOtc.sol) |
+| XSwap V2 | 1 bp $xMoney transfer burn, 10 bp site fee, 50 bp protocol fee. | `XSWAP_V2_*_BPS` in [mcp/src/xswapV2.mjs](mcp/src/xswapV2.mjs) |
+| PoolManager JIT toll | LP add, LP remove, and swaps pay the pool fee plus a 10 bp floor, escalating with repeat references in one transaction, capped at 100%. | [contracts/src/amm/JitToll.sol](contracts/src/amm/JitToll.sol), [contracts/src/amm/README.md](contracts/src/amm/README.md) |
+| Buyback | Keeper-only `execute`: redeem $xMoney, swap USDG → ETH → XGAS.DEV, burn. No withdraw. | [contracts/src/XgasDevBuyback.sol](contracts/src/XgasDevBuyback.sol) |
 
-The vault's 0.01% rates are `constant` on `XMoney`. L4 contracts add the 0.02% buyback on top. The buyback contract has no withdraw: what lands there can only leave as a burned XGAS.DEV buy.
-
-## Repository layout
-
-| Path | What it is |
-|---|---|
-| `src/` | React UI (Vite). Tabs: `/otc`, `/connector`, `/ngu`, `/nft`, `/drops`, `/markets`, `/pawn`, `/robinhood`. |
-| `server.js` | Express app: the site, `/mcp`, `/api/*`, X sign-in, paymaster, withdrawal executor, Fireball fee keeper. |
-| `server/` | Paymaster, OG cards, approval page, fee keeper. |
-| `src/contracts/l4-deployment.json` | Chain ids, RPCs, and contract addresses. |
-| `contracts/` | Solidity, Foundry tests, deploy scripts, committed `contracts/l4-artifacts/` and `contracts/l3-artifacts/`. |
-| `mcp/` | `xgas-mcp` package (stdio). The hosted server imports `mcp/src`. |
-| `fly-rpc/` | Failover JSON-RPC proxy for Robinhood Chain. Fly app `xgas-rpc`. |
-| `fly-bundler/` | ERC-4337 bundler (Pimlico Alto) for chain 466302. Fly app `xgas-bundler`. |
-| `public/` | Chain info, node and validator docs, terms, privacy. Copied into `dist/` by Vite. |
-| `scripts/` | Artifact export, Fireball planning, fleet deploy helpers. |
-| `research/` | Notes. Not a build input. |
-| `.claude/wiki.md` | Operator wiki. Read the superseded banners before trusting an entry. |
-| `Dockerfile`, `fly.toml` | Site image. Fly app `xgas`, port 3000, volume `xgas_data` at `/data`. |
-
-The Nitro sequencer is not in this repo. Its public URL is `https://xgas-l4.fly.dev`. `server.js` uses `http://xgas-l4.internal:8449` when `FLY_APP_NAME` is set.
+`quote_exit` also counts the 0.01% $xMoney tax on the bridge payout. The breakdown is in [mcp/README.md](mcp/README.md).
 
 ## Web app and API
 
-Node 20 or newer. The image is `node:20-bookworm-slim`. Install the way the Dockerfile does:
+From the repo root. The Docker build uses `npm install --legacy-peer-deps` ([Dockerfile](Dockerfile)).
 
-```sh
+```bash
 npm install --legacy-peer-deps
+npm run dev       # Vite only, port 3000, host 0.0.0.0. No API proxy.
+npm run build     # vite build → dist/
+npm run lint      # tsc --noEmit
+npm run preview   # Vite preview of dist/. Still no API.
+node server.js    # API, /mcp, and dist/. PORT defaults to 3000.
 ```
 
-| Command | What it runs |
-|---|---|
-| `npm run dev` | Vite on port 3000 (`vite --port=3000 --host=0.0.0.0`). UI only. |
-| `npm run build` | `vite build` → `dist/` |
-| `npm run preview` | `vite preview` |
-| `npm run lint` | `tsc --noEmit` |
-| `npm run artifacts` | `node scripts/export-l4-artifacts.mjs` (needs `contracts/out/` from `forge build`) |
-| `node server.js` | API, hosted MCP, and the built site. `PORT` defaults to 3000. Serves `dist/`. |
+`npm run dev` does not start [server.js](server.js), and [vite.config.ts](vite.config.ts) has no proxy. The UI's `/api/*` calls need the Express server. `node server.js` listens even before a build; pages that send `dist/index.html` need `npm run build` first.
 
-Host state (session secret, connector-token epochs, paymaster ledger) goes to `/data` when that directory exists, otherwise `l4-data/`. Off Fly, `XGAS_DATA_DIR_DEV` points a test run at a scratch directory.
+Off Fly, state goes to `l4-data/` when `/data` is absent, or to `XGAS_DATA_DIR_DEV` when that is set. On Fly the volume `xgas_data` is mounted at `/data` ([fly.toml](fly.toml)).
 
-Deploy from the repo root. `fly.toml` names the app `xgas` and the Dockerfile is the build:
+`npm run clean` deletes `dist` and also `server.js`. It is not a dist-only clean.
 
-```sh
+Deploy the site from the repo root:
+
+```bash
 fly deploy
 ```
 
-The process is `node server.js`. The `xgas_data` volume must be mounted at `/data`.
+That is app `xgas`, image from [Dockerfile](Dockerfile), internal port 3000. The runtime stage copies `dist/`, `server.js`, `server/`, `assets/`, `mcp/src`, `mcp/package.json`, [src/contracts/l4-deployment.json](src/contracts/l4-deployment.json), and [src/contracts/fireball-relaunch.json](src/contracts/fireball-relaunch.json). `L4_RPC_INTERNAL` defaults on Fly to `http://xgas-l4.internal:8449`. The parent RPC in [fly.toml](fly.toml) is `http://xgas-rpc.internal:8545`.
 
 ## Contracts
 
-`contracts/foundry.toml` uses solc 0.8.26, Cancun, optimizer 200. `forge-std` and OpenZeppelin are **not** in this repo. The remappings point at `/Users/stacc/nft-range/lib`. `@account-abstraction/contracts` is vendored at `contracts/lib/account-abstraction`. A clean clone does not compile until those two libraries are on that path (or the remappings change).
+[contracts/foundry.toml](contracts/foundry.toml) sets `solc` 0.8.26, Cancun, optimizer 200 runs. `libs` includes `lib` and `/Users/stacc/nft-range/lib`. Remappings send `forge-std` and `@openzeppelin` at that nft-range tree. `@account-abstraction` is vendored at [contracts/lib/account-abstraction](contracts/lib/account-abstraction). A checkout without those paths will not `forge build`.
 
-From `contracts/`:
+After a successful `forge build`, export the bytecode the rest of the repo commits:
 
-```sh
-forge build
-forge test
-forge test --match-path 'test/amm/*' -vv
+```bash
+cd contracts && forge build
+cd .. && npm run artifacts          # node scripts/export-l4-artifacts.mjs
+node scripts/export-l3-artifacts.mjs
+```
+
+`npm run artifacts` reads `contracts/out/<Name>.sol/<Name>.json` for FanoutSink, XMoneyEscrow, FomoAttritionL4, XGasRouter, NguToken, NguLauncher, and XgasDevBuyback, and writes [contracts/l4-artifacts/](contracts/l4-artifacts/).
+
+Unit and fork tests live under [contracts/test/](contracts/test/). Commands already used in this repo:
+
+```bash
+cd contracts
+forge test --match-path test/XSwap.fork.t.sol
 forge test --match-contract FireballBridgeFeeForwarderTest
 FORK_URL=https://rpc.mainnet.chain.robinhood.com forge test --match-contract FireballBridgeFeeForwarderForkTest
 FORK_L4_URL=https://xgas.dev/rpc forge test --match-contract FireballOrbitL4ForkTest
-forge test --match-path test/XSwap.fork.t.sol
 ```
 
-The fork tests need a Robinhood (and, for the L4 one, an xGas) archive node. The wiki's note on pruned RPCs: `FORK_URL=https://rpc.mainnet.chain.robinhood.com`. After a successful `forge build`, from the repo root:
+The first is the XSwap fork test named in [mcp/README.md](mcp/README.md), which says `FORK_URL` defaults to the Robinhood RPC. The Fireball three are named in [contracts/relaunch/FIREBALL-466302.md](contracts/relaunch/FIREBALL-466302.md).
 
-```sh
-npm run artifacts
+Deploy scripts (broadcast only against the chain the script checks, with the env vars in each file's header):
+
+| Script | Chain |
+|---|---|
+| [contracts/script/DeployXMoneyStack.s.sol](contracts/script/DeployXMoneyStack.s.sol) | XMoneyUSD on Robinhood |
+| [contracts/script/DeployXgasDevBuyback.s.sol](contracts/script/DeployXgasDevBuyback.s.sol) | Robinhood buyback |
+| [contracts/script/DeployRobinhoodOtc.s.sol](contracts/script/DeployRobinhoodOtc.s.sol) | Robinhood ETH OTC |
+| [contracts/script/DeployXSwap.s.sol](contracts/script/DeployXSwap.s.sol) | Robinhood XSwap |
+| [contracts/script/DeployOrbitL4.s.sol](contracts/script/DeployOrbitL4.s.sol) | L4 desk |
+| [contracts/script/DeployOrbitL4Fireball.s.sol](contracts/script/DeployOrbitL4Fireball.s.sol) | L4 Fireball generation, one step per tx |
+| [contracts/script/DeployFireballBridgeForwarder.s.sol](contracts/script/DeployFireballBridgeForwarder.s.sol) | Robinhood forwarder |
+| [contracts/script/DeployXgasAA.s.sol](contracts/script/DeployXgasAA.s.sol) | L4 EntryPoint, factory, paymaster |
+| [contracts/script/DeployAmm.s.sol](contracts/script/DeployAmm.s.sol) | L4 tolled PoolManager |
+
+Header commands, copied from those files:
+
+```bash
+cd contracts
+PRIVATE_KEY=... forge script script/DeployRobinhoodOtc.s.sol \
+  --rpc-url https://rpc.mainnet.chain.robinhood.com --broadcast
+forge script script/DeployAmm.s.sol --rpc-url https://xgas.dev/rpc --broadcast
 ```
 
-That copies `{abi, bytecode}` for `FanoutSink`, `XMoneyEscrow`, `FomoAttritionL4`, `XGasRouter`, `NguToken`, `NguLauncher`, and `XgasDevBuyback` into `contracts/l4-artifacts/`.
+The XSwap dry-run and broadcast lines are in [mcp/README.md](mcp/README.md). Fireball ordering is [contracts/relaunch/FIREBALL-466302.md](contracts/relaunch/FIREBALL-466302.md). `forge script --broadcast` on the L4 underprices parent posting gas; [scripts/replay-forge-broadcast-l4.mjs](scripts/replay-forge-broadcast-l4.mjs) replays a dry-run with the node's gas estimates. That script, [scripts/run-fleet-forge.mjs](scripts/run-fleet-forge.mjs), and [scripts/deploy-l4-fleet-infra.mjs](scripts/deploy-l4-fleet-infra.mjs) require `FIREBALL_SIGNER_PROFILE=owner` and a signer file at `/Users/stacc/staccoverflow.eth`.
 
-Deploy scripts (broadcast only with a key you control; simulate first). Env vars are what each script reads:
+Node tests that do not need Foundry. Run them from the repo root after `npm install --legacy-peer-deps` (`viem` and `express` are root dependencies). [server/keeper/fireball.test.mjs](server/keeper/fireball.test.mjs) has no package imports and can run before that install.
 
-| Script | Chain | Env |
-|---|---|---|
-| `contracts/script/DeployOrbitL4Fireball.s.sol` | 466302 | `PRIVATE_KEY`, `EXPECTED_DEPLOYER`, `FIREBALL_L4_STEP` (`sink`, then `escrow` / `fomo` / `router` / `ngu`), `FIREBALL_FORWARDER_PARENT`, `BUYBACK_SINK`, `FIREBALL_L4_SINK` |
-| `contracts/script/DeployFireballBridgeForwarder.s.sol` | 4663 | `PRIVATE_KEY`, `EXPECTED_DEPLOYER` |
-| `contracts/script/DeployOrbitL4.s.sol` | L4 | optional `FANOUT_SINK`, `BUYBACK_SINK`; `XGAS_BUYBACK` if the buyback sink is deployed fresh |
-| `contracts/script/DeployXgasDevBuyback.s.sol` | 4663 | `KEEPER` |
-| `contracts/script/DeployXSwap.s.sol` | 4663 | `PRIVATE_KEY`, `OWNER` (required; see `mcp/README.md`) |
-| `contracts/script/DeployAmm.s.sol` | 466302 | `PRIVATE_KEY`, `AMM_FEE_COLLECTOR`, optional `AMM_OWNER` |
-| `contracts/script/DeployXgasAA.s.sol` | 466302 | `PRIVATE_KEY`, `PAYMASTER_SIGNER` |
-| `contracts/script/DeployRobinhoodOtc.s.sol`, `DeployRobinhoodOtcFireball.s.sol` | 4663 | see the script |
-| `contracts/script/DeployXMoneyStack.s.sol` | 4663 | `DEPLOYER_PRIVATE_KEY`. Deploys `XMoneyUSD`, not the live `XMoney` vault. |
-
-The cutover notes for the Fireball generation are [`contracts/relaunch/FIREBALL-466302.md`](contracts/relaunch/FIREBALL-466302.md). Fleet deploy helpers live in `scripts/deploy-l4-fleet-infra.mjs`, `scripts/run-fleet-forge.mjs`, and `scripts/replay-forge-broadcast-l4.mjs`.
-
-Offline tests that do not need Foundry, from the repo root after `npm install --legacy-peer-deps`:
-
-```sh
+```bash
 node --test scripts/plan-fireball-relaunch.test.mjs
 node --test server/keeper/fireball.test.mjs
 node --test server/paymaster/test/*.test.mjs
 ```
 
-`server/paymaster/test/contract.test.mjs` skips unless `contracts/out` contains `XgasDevPaymaster` and `EntryPoint` and `anvil` is on `PATH`.
+`server/paymaster/test/contract.test.mjs` skips unless `anvil` and `contracts/out` are both present. The paymaster wire format it checks is [server/paymaster/spec.md](server/paymaster/spec.md).
 
-## MCP server
+## MCP
 
-Package `xgas-mcp` (`mcp/package.json`, version in that file). Node `>=20`. The tool registry is `mcp/src/registry.mjs`. Live hosted counts are `GET https://xgas.dev/api/mcp`. Trust that over any number copied into a doc.
+Package `xgas-mcp`. Full tool list, env vars, wallet policy, and the XSwap gate: [mcp/README.md](mcp/README.md).
 
-### Hosted
+Hosted server: `https://xgas.dev/mcp` (Streamable HTTP, `POST` only). `GET https://xgas.dev/api/mcp` returns the live tool counts from the registry.
 
-```
-https://xgas.dev/mcp
-```
+Anonymous callers get every tool except `claim_exit` and `wallet_*` ([mcp/src/server.mjs](mcp/src/server.mjs), `isHostable`): reads, unsigned prepares, and `submit_*` relays of a transaction the caller already signed.
 
-`POST` only. The endpoint is stateless Streamable HTTP. `GET` and `DELETE` return 405.
-
-Without a bearer token the server exposes every tool except `claim_exit` and `wallet_*` (`isHostable` in `mcp/src/server.mjs`). That includes reads, unsigned `prepare_*` transactions, and `submit_*` relays of a transaction you already signed. It does not sign for you.
-
-Wallet tools are added when you send the connector token minted after [Sign in with X](https://xgas.dev/auth/x/login). That URL with no `returnTo` lands on `/connector`, which mints a token (`POST /api/connector/token`) and can show this host config:
+Wallet tools are added when the request is signed in. A model has no cookie, so the person signs in with X at `https://xgas.dev/auth/x/login` (no `returnTo` lands on `/connector`), mints a connector token, and pastes the host config:
 
 ```json
 {
@@ -255,119 +239,63 @@ Wallet tools are added when you send the connector token minted after [Sign in w
 }
 ```
 
-The token lasts 180 days and only carries your X id. `POST https://xgas.dev/api/connector/revoke` while signed in with X revokes every token you have minted. With that bearer, the endpoint also serves `wallet_status`, `wallet_create`, `wallet_execute`, and `wallet_approval_status`. `claim_exit` stays off HTTP: it spends the host's gas.
+That JSON is what the connector page labels host config ([src/components/McpConnector.tsx](src/components/McpConnector.tsx)). The token lasts 180 days. `POST /api/connector/revoke`, while signed in with X, kills every token that person has minted. `claim_exit` stays off HTTP either way. Wallet tools sign only when Privy is configured on the host.
 
-The wallet is opt-in and custodial (Privy, `PRIVY_APP_SECRET` on the host). `wallet_execute` with `confirm: true` sends on its own only inside the host policy: default **25 USD** per execution and **100 USD** per rolling 24 hours (`mcp/src/walletPolicy.mjs`), and only to contracts from the deployment file. Anything else returns `https://xgas.dev/approve/<id>`, which expires in 10 minutes, works once, and requires the owner signed in with X in a browser.
+Local stdio serves the full set, including `claim_exit`:
 
-`MCP_AUTH_TOKEN` is an operator token for this host's own tooling, not the user path above.
-
-### Local stdio
-
-```sh
+```bash
 cd mcp
-npm install
-npm start
+npm install            # npm ci fails: the lockfile is missing utf-8-validate
+npm start              # node src/index.mjs
+npm test               # wallet policy, contract fidelity, public-RPC scrub
+npm run check          # stdio smoke against the live chains
+npm run check:deployment
+npm run e2e            # XSwap on an anvil fork
+npm run e2e:v2
 ```
 
-Or, from a published package: `npx -y xgas-mcp`.
+`npm run check:deployment` runs [mcp/scripts/check-deployment.mjs](mcp/scripts/check-deployment.mjs) on [src/contracts/l4-deployment.json](src/contracts/l4-deployment.json). `prepack` copies that file to [mcp/deployment.json](mcp/deployment.json) and checks the copy. Without cloning: `npx -y xgas-mcp`.
 
-Host config for stdio:
+## fly-rpc
 
-```json
-{
-  "mcpServers": {
-    "xgas": { "command": "npx", "args": ["-y", "xgas-mcp"] }
-  }
-}
-```
+Failover JSON-RPC proxy for Robinhood Chain. No npm dependencies. From [fly-rpc/](fly-rpc/):
 
-Stdio serves the full registry, including `claim_exit`. Wallet tools do nothing until `PRIVY_APP_ID` and `PRIVY_APP_SECRET` are set.
-
-| Command | What it does |
-|---|---|
-| `npm start` | `node src/index.mjs` on stdio |
-| `npm test` | `node --test scripts/wallet-policy.test.mjs` (offline) |
-| `npm run check` | `node scripts/smoke.mjs` against the live chains |
-| `npm run check:deployment` | checks `../src/contracts/l4-deployment.json` |
-| `npm run e2e` | `node scripts/xswap-e2e.mjs`. Needs an anvil fork and a redeployed XSwap pair. See the header of that file. |
-| `npm run e2e:v2` | `node scripts/xswap-v2-e2e.mjs`. Starts its own anvil processes. Needs Foundry. |
-
-Optional env vars (`XGAS_DEPLOYMENT`, `XGAS_RPC`, `XGAS_PARENT_RPC`, `XGAS_API`, and the wallet caps) are listed in [`mcp/README.md`](mcp/README.md).
-
-## Robinhood RPC proxy
-
-`fly-rpc/` is a failover proxy in front of dRPC, publicnode, staccpad, and `https://rpc.mainnet.chain.robinhood.com`. No npm dependencies. The site and the hosted MCP use it as `http://xgas-rpc.internal:8545` (see root `fly.toml`). The sequencer and validators stay on dRPC directly.
-
-```sh
+```bash
 cd fly-rpc
-npm test          # node --test --test-concurrency=1 test/unit.test.mjs test/proxy.test.mjs
-npm run smoke     # node --test test/live.test.mjs
+npm test          # node --test test/unit.test.mjs test/proxy.test.mjs
+npm run smoke     # live upstreams (test/live.test.mjs)
 npm start         # node server.mjs
 ```
 
-Deploy is the comment block in `fly-rpc/fly.toml`:
+Deploy commands are the header of [fly-rpc/fly.toml](fly-rpc/fly.toml):
 
-```sh
+```bash
 fly apps create xgas-rpc --org personal
 fly secrets import -a xgas-rpc --stage     # stdin: DRPC_URL=https://...
 fly deploy --ha=false
 fly scale count 2 --region iad,ord --max-per-region 1 -a xgas-rpc
 ```
 
-`DRPC_URL` is a secret. The image is Node 22 (`fly-rpc/Dockerfile`).
+The app has no public HTTP service. Consumers use `http://xgas-rpc.internal:8545`. Image: [fly-rpc/Dockerfile](fly-rpc/Dockerfile) (Node 22).
 
 ## Bundler
 
-`fly-bundler/` runs Pimlico Alto for chain 466302 so `XgasDevPaymaster` user operations can land. One machine: the mempool is in memory. The full runbook is [`fly-bundler/README.md`](fly-bundler/README.md). Short form, from that directory:
+ERC-4337 bundler for chain 466302. Setup, Alto flags, helper-contract deploy, and the fork test are [fly-bundler/README.md](fly-bundler/README.md). Short form, from that file and [fly-bundler/package.json](fly-bundler/package.json):
 
-```sh
-npm ci
-npm start            # sh ./entrypoint.sh
-npm run test:fork    # sh test/fork-e2e.sh  (needs Foundry; anvil fork of https://xgas.dev/rpc)
+```bash
+cd fly-bundler
+npm install
+sh test/fork-e2e.sh
 PAYMASTER=xgasdev sh test/fork-e2e.sh
-```
-
-Deploy the EntryPoint, factory, and paymaster with `contracts/script/DeployXgasAA.s.sol` first. Then, still in `fly-bundler/`:
-
-```sh
-RPC_URL=https://xgas.dev/rpc DEPLOYER_PRIVATE_KEY=<utility key> node scripts/deploy-simulations.mjs
-fly apps create xgas-bundler
-fly secrets set EXECUTOR_PRIVATE_KEYS=0x... UTILITY_PRIVATE_KEY=0x... -a xgas-bundler
 fly deploy --ha=false
 ```
 
-`fly-bundler/fly.toml` already records the EntryPoint and simulation-contract addresses from `l4-deployment.json`. Chain id `466302` is `0x71d7e`.
+`npm run test:fork` is `sh test/fork-e2e.sh`. The Fly app name is `xgas-bundler`. One machine: the mempool is in memory ([fly-bundler/fly.toml](fly-bundler/fly.toml)).
 
-## Run a node
+## More docs
 
-Third-party node and validator instructions are served from `public/`:
-
-- [`public/RUN-A-NODE.md`](public/RUN-A-NODE.md)
-- [`public/run-a-validator.md`](public/run-a-validator.md)
-- [`public/validator-node-config-466302.json`](public/validator-node-config-466302.json)
-
-A full node, from `public/RUN-A-NODE.md`:
-
-```sh
-docker run --rm -it -v $PWD/xgas-node:/home/user/.arbitrum -p 8547:8547 \
-  offchainlabs/nitro-node:v3.11.4-7d5ac27 \
-  --chain.info-json="$(curl -s https://xgas.dev/chain-info.json)" \
-  --chain.name=xgas \
-  --parent-chain.connection.url=https://rpc.mainnet.chain.robinhood.com \
-  --execution.forwarding-target=https://xgas.dev/rpc \
-  --http.api=net,web3,eth,arb --http.corsdomain=* --http.addr=0.0.0.0 --http.vhosts=*
-```
-
-`--chain.name` must be `xgas`, matching `chain-name` in `public/chain-info.json`. Validation is permissionless. Posting an assertion requires the 0.01 WETH stake.
-
-## More documentation
-
-| | |
-|---|---|
-| Operator wiki | [`.claude/wiki.md`](.claude/wiki.md) |
-| MCP design, XSwap history, wallet policy | [`mcp/README.md`](mcp/README.md) |
-| Fireball cutover | [`contracts/relaunch/FIREBALL-466302.md`](contracts/relaunch/FIREBALL-466302.md) |
-| JIT toll and the v4 fork | [`contracts/src/amm/README.md`](contracts/src/amm/README.md) |
-| Paymaster wire format | [`server/paymaster/spec.md`](server/paymaster/spec.md) |
-| Bundler | [`fly-bundler/README.md`](fly-bundler/README.md) |
-| Research notes | [`research/`](research/) |
+- [mcp/README.md](mcp/README.md) — connector, tools, fees the quoter applies, wallet caps.
+- [.claude/wiki.md](.claude/wiki.md) — how the chain was actually operated, including notes that later commits superseded.
+- [contracts/src/amm/README.md](contracts/src/amm/README.md) — JIT toll and the PonsV2 rules.
+- [public/RUN-A-NODE.md](public/RUN-A-NODE.md), [public/run-a-validator.md](public/run-a-validator.md) — Nitro node and permissionless validator.
+- [server/paymaster/spec.md](server/paymaster/spec.md) — `XgasDevPaymaster` wire format.
